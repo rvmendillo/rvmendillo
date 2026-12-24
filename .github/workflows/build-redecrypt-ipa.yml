@@ -1,0 +1,54 @@
+name: Build ReyDecrypt IPA
+
+on:
+  push:
+    branches: [codex/redecrypt]
+    paths:
+      - "ios/ReyDecrypt/**"
+      - ".github/workflows/build-redecrypt-ipa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios/ReyDecrypt
+        run: xcodegen generate
+
+      - name: Build for device
+        working-directory: ios/ReyDecrypt
+        run: |
+          xcodebuild \
+            -project ReyDecrypt.xcodeproj \
+            -scheme ReyDecrypt \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package unsigned IPA
+        working-directory: ios/ReyDecrypt
+        run: |
+          mkdir -p Payload
+          APP_PATH="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$APP_PATH"
+          cp -R "$APP_PATH" Payload/
+          /usr/bin/zip -qry ReyDecrypt-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReyDecrypt-unsigned-IPA
+          path: ios/ReyDecrypt/ReyDecrypt-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
